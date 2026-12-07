@@ -54,155 +54,28 @@ jobs:
             keys=sorted(set(re.findall(r'(?i)\b(?:coins?|gems?|gold|money|currency|wallet|balance|playerprefs|persistentdatapath|savegame|progress|inventory|profile)\b',t)))
             if keys: print('TEXT_KEYS',f,','.join(keys))
           PY
-      - name: Trace Unity persistence and currency identifiers
+      - name: Trace supported campaign save editing options
         shell: bash
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/eclipse/extracted"
           python3 - <<'PY'
-          import pathlib,re,struct,zipfile,tarfile,collections
-          root=pathlib.Path('.')
-          m=root/'assets/bin/Data/Managed/Metadata/global-metadata.dat'
-          b=m.read_bytes()
-          print('METADATA_HEADER',b[:32].hex(),len(b))
-          # Unity IL2CPP metadata string heap, with raw string fallback.
-          if len(b)>32 and struct.unpack_from('<I',b)[0]==0xfab11baf:
-           off,n=struct.unpack_from('<II',b,24)
-           print('HEAP',off,n)
-           heap=b[off:off+n] if 0<off<len(b) and 0<n<=len(b)-off else b
-          else: heap=b
-          ss=list(dict.fromkeys(x.decode('ascii') for x in re.findall(rb'[\x20-\x7e]{4,}',heap)))
-          strong=re.compile(r'(?i)savegame|savedata|savefile|savepath|saveprofile|loadgame|loadsave|loadprofile|users\.xml|user\.xml|playerprefs|persistentdatapath|localstorage|localprofile|playerdata|playerprofile|currency|wallet|balance|coins|gems|gold|money|serializeprofile|encryptsave|decryptsave')
-          files=re.compile(r'(?i)(?:save|profile|user|progress|player|wallet|settings|data)[^ /\\]{0,50}\.(?:json|xml|dat|bin|sav|db|bytes|txt|ini)\b')
-          for x in [x for x in ss if strong.search(x) or files.search(x)][:500]: print('META',x[:250])
-          for p in (root/'lib/arm64-v8a').glob('*.so'):
-           if p.name!='libil2cpp.so':continue
-           data=p.read_bytes()
-           hits=collections.Counter()
-           for m in re.finditer(rb'[\x20-\x7e]{5,}',data):
-            x=m.group().decode('ascii')
-            if files.search(x) or re.search(r'(?i)persistentDataPath|SaveFile|SaveData|LoadSave|PlayerPrefs|users\.xml|CurrencyBalance',x):
-             if len(x)<250:hits[x]+=1
-           for x,n in hits.most_common(160):print('NATIVE',x,n)
-          for p in (root/'assets/BundledMods').glob('*.zip'):
-           with zipfile.ZipFile(p) as z:
-            for n in z.namelist():
-             if not n.lower().endswith(('.lua','.json','.xml','.txt')):continue
-             if z.getinfo(n).file_size>2000000:continue
-             lines=z.read(n).decode('utf-8','replace').splitlines()
-             if not n.lower().endswith('.lua') and not re.search(r'(?i)save|profile|progress|currency|player|config|user',n):continue
-             for i,line in enumerate(lines,1):
-              if strong.search(line) or files.search(line) or re.search(r'(?i)\b(?:coins?|gems?|gold|money|currency|wallet)\b',line):
-               print('MOD',p.name,n,i,line.strip()[:240])
-          for p in (root/'assets/SF2Content/ArtBundles').glob('*.tar'):
-           if p.name not in ('USERS.tar','ITEMS.tar'):continue
-           with tarfile.open(p) as t:
-            members=t.getmembers()
-            print('TAR',p.name,len(members))
-            for v in members[:35]:print('TAR_ENTRY',p.name,v.name,v.size)
-          PY
-          # Decode manifest package name when the runner Android SDK is available.
-          AAPT="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -type f -name aapt 2>/dev/null | sort -V | tail -1 || true)"
-          if [[ -n "$AAPT" ]]; then
-            cd "$RUNNER_TEMP/eclipse"
-            cat Eclipse-1.0.2.zip.001 Eclipse-1.0.2.zip.002 > combined.apk
-            "$AAPT" dump badging combined.apk 2>/dev/null | head -8 || true
-          fi
-      - name: Identify save filenames and serialization from full metadata
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP/eclipse/extracted"
-          python3 - <<'PY'
-          import pathlib,re,struct,collections
-          b=pathlib.Path('assets/bin/Data/Managed/Metadata/global-metadata.dat').read_bytes()
-          # Custom metadata v108: don't presume legacy offset positions.
-          print('HEADER_WORDS',struct.unpack_from('<'+'I'*48,b))
-          pat=re.compile(r'(?i)savegame|savedata|savefile|savepath|savefolder|savedirectory|saveprofile|loadgame|loadsave|loadprofile|users\.xml|user\.xml|persistentdatapath|localstorage|localprofile|playerdata|playerprofile|currencybalance|wallet|coinsbalance|gemsbalance|serializeprofile|encryptsave|decryptsave|save_slot|saveslot|savemanager|saveprovider|savebackend|savecontroller|savehandler|savecodec|saveformat|profilemanager|profiledata|profilepath|progressdata|progresssave|saveversion|saveexport|saveimport')
-          filename=re.compile(r'(?i)(?:[\w.-]+[/\\])*[\w.-]*(?:save|profile|user|progress|player|wallet|settings)[\w.-]*\.(?:json|xml|dat|bin|sav|db|bytes|txt|ini|bak|zip|es3)\b')
-          cur=re.compile(r'(?i)^(?:get_|set_|m_|_)?(?:coins|gems|gold|money|currency|currencies|balance|wallet|softcurrency|hardcurrency|premiumcurrency)(?:[A-Z_].*)?$')
-          candidates=[]
-          for match in re.finditer(rb'[\x20-\x7e]{3,}',b):
-           x=match.group().decode('ascii')
-           if len(x)<=300 and (pat.search(x) or filename.search(x) or cur.fullmatch(x)):
-            candidates.append((match.start(),x))
-          print('ASCII_CANDIDATES',len(candidates))
-          for off,x in candidates[:1300]:print('ID',hex(off),x)
-          for p in (pathlib.Path('lib/arm64-v8a/libil2cpp.so'),):
-           with p.open('rb') as f: data=f.read()
-           for match in re.finditer(rb'(?:[\x20-\x7e]\x00){5,}',data):
-            if len(match.group())>600:continue
-            x=match.group().decode('utf-16le')
-            if pat.search(x) or filename.search(x):print('UTF16',x)
-          # Decode literal records by scanning plausible header entries. v108
-          # stores section descriptors differently from old Unity versions.
-          words=struct.unpack_from('<'+'I'*120,b)
-          for i in range(2,len(words)-1):
-           off,n=words[i:i+2]
-           if not (480<=off<len(b) and 8<=n<=len(b)-off):continue
-           block=b[off:off+n]
-           if n>3000000:continue
-           for match in re.finditer(rb'(?i)(?:save|profile|player|progress|user)[a-z0-9_./-]{0,40}\.(?:json|xml|dat|bin|sav|db|bak|txt)\b',block):
-            print('LITERAL_FILE',i,hex(off+match.start()),match.group().decode('ascii'))
-          PY
-      - name: Locate save envelope codec and crypto method identifiers
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP/eclipse/extracted"
-          python3 -m pip install --quiet --disable-pip-version-check capstone pyelftools
-          python3 - <<'PY'
-          import pathlib,re,struct,collections
-          from capstone import Cs,CS_ARCH_ARM64,CS_MODE_ARM
-          from elftools.elf.elffile import ELFFile
+          import pathlib,re,struct
           b=pathlib.Path('assets/bin/Data/Managed/Metadata/global-metadata.dat').read_bytes()
           o,n,c=struct.unpack_from('<III',b,8)
           lo,ln,lc=struct.unpack_from('<III',b,20)
           so,sn,sc=struct.unpack_from('<III',b,32)
           offsets=struct.unpack_from('<'+'I'*c,b,o)
-          print('LITERAL_LAYOUT',o,n,c,lo,ln,lc,so,sn,sc,'first',offsets[:16],'last',offsets[-5:])
-          pat=re.compile(r'(?i)save|userdata|encrypt|decrypt|cipher|aes|rijndael|hmac|sha256|crypto|password|integrity|signature|keyderivation|pbkdf|checksum|\\.bak|\\.lock|format version|invalid header|magic number')
+          names=[x.decode('utf-8','replace') for x in b[so:so+sn].split(b'\0')]
+          for i in range(70090,min(70430,len(names))):
+           print('SAVE_NAME',i,names[i])
+          for i,name in enumerate(names):
+           if re.search(r'(?i)AcceptPlainEdits|PlainProfile|SealProfile|SaveProtection|SavesProtection|CheatsCaption|SetCheats|UnlockCheats|SaveProtectionEnabled|PlainEdits|CheatMenu|CheatSettings',name):
+            print('SAVE_OPTION',i,repr(name),'NEAR',repr(names[max(0,i-12):i+13]))
           for i in range(len(offsets)-1):
            a,z=offsets[i:i+2]
-           if not 0<=a<=z<=ln or z-a>1600:continue
+           if not 0<=a<=z<=ln or z-a>1800:continue
            s=b[lo+a:lo+z].decode('utf-8','replace')
-           if pat.search(s) and len(s)<500:
-            if re.search(r'(?i)save|userdata|encrypt|decrypt|cipher|aes|rijndael|hmac|crypto|integrity|keyderivation|pbkdf|checksum|\\.bak|\\.lock',s):
-             print('LIT',i,repr(s))
-          names=b[so:so+sn].split(b'\0')
-          for i,x in enumerate(names):
-           s=x.decode('utf-8','replace')
-           if len(s)<150 and re.search(r'(?i)encrypt|decrypt|cipher|aes|rijndael|hmac|pbkdf|derivekey|save|userdata|cryptograph|integrity|checksum',s):
-            if re.search(r'(?i)save|userdata|aes|rijndael|encrypt|decrypt|derivekey|hmac',s) and not re.search(r'(?i)TLS|SSL|Bouncy|OpenSsl|Pkcs|RSACrypto|DSACrypto|ASN1|X509|Certificate|XmlEnc',s):
-             print('NAME',i,s,'NEAR',','.join(y.decode('utf-8','replace')[:70] for y in names[max(0,i-3):i+4]))
-          p=pathlib.Path('lib/arm64-v8a/libil2cpp.so')
-          data=p.read_bytes()
-          magic=bytes.fromhex('8ec15a02')
-          with p.open('rb') as f:
-           elf=ELFFile(f)
-           segs=[(x['p_offset'],x['p_filesz'],x['p_vaddr']) for x in elf.iter_segments() if x['p_type']=='PT_LOAD']
-           def va(off):
-            for a,n,v in segs:
-             if a<=off<a+n:return v+off-a
-            return 0
-           md=Cs(CS_ARCH_ARM64,CS_MODE_ARM)
-           for m in list(re.finditer(re.escape(magic),data))[:60]:
-            off=m.start(); print('MAGIC_BYTES',hex(off),hex(va(off)),data[max(0,off-16):off+32].hex())
-           # AArch64 movz/movk materialization of the little-endian magic word.
-           for a,n,v in segs:
-            for i in range(a,a+n-4,4):
-             w=struct.unpack_from('<I',data,i)[0]
-             if (w&0x7f800000) not in (0x52800000,0x72800000):continue
-             if ((w>>5)&0xffff) not in (0xc18e,0x025a):continue
-             # require nearby matching halfword in same register
-             reg=w&31
-             matches=[]
-             for j in range(max(a,i-32),min(a+n-4,i+36),4):
-              q=struct.unpack_from('<I',data,j)[0]
-              if (q&0x7f800000) in (0x52800000,0x72800000) and q&31==reg and ((q>>5)&0xffff)==(0x025a if ((w>>5)&0xffff)==0xc18e else 0xc18e):matches.append(j)
-             if not matches or i>min(matches):continue
-             print('MAGIC_CODE',hex(va(i)))
-             start=max(a,i-100);end=min(a+n,i+180)
-             for ins in md.disasm(data[start:end],va(start)):
-              print('ASM',hex(ins.address),ins.mnemonic,ins.op_str)
+           if re.search(r'(?i)plain|unprotect|save protection|saves protection|outside the game|cheat|\.esav|edited|seal(ed)? profile|save format|save file is damaged|edit.*save|save.*edit',s):
+            if len(s)<800:print('OPTION_LITERAL',i,repr(s))
           PY
