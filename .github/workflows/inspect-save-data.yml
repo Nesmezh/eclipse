@@ -145,3 +145,64 @@ jobs:
            for match in re.finditer(rb'(?i)(?:save|profile|player|progress|user)[a-z0-9_./-]{0,40}\.(?:json|xml|dat|bin|sav|db|bak|txt)\b',block):
             print('LITERAL_FILE',i,hex(off+match.start()),match.group().decode('ascii'))
           PY
+      - name: Locate save envelope codec and crypto method identifiers
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/eclipse/extracted"
+          python3 -m pip install --quiet --disable-pip-version-check capstone pyelftools
+          python3 - <<'PY'
+          import pathlib,re,struct,collections
+          from capstone import Cs,CS_ARCH_ARM64,CS_MODE_ARM
+          from elftools.elf.elffile import ELFFile
+          b=pathlib.Path('assets/bin/Data/Managed/Metadata/global-metadata.dat').read_bytes()
+          o,n,c=struct.unpack_from('<III',b,8)
+          lo,ln,lc=struct.unpack_from('<III',b,20)
+          so,sn,sc=struct.unpack_from('<III',b,32)
+          offsets=struct.unpack_from('<'+'I'*c,b,o)
+          print('LITERAL_LAYOUT',o,n,c,lo,ln,lc,so,sn,sc,'first',offsets[:16],'last',offsets[-5:])
+          pat=re.compile(r'(?i)save|userdata|encrypt|decrypt|cipher|aes|rijndael|hmac|sha256|crypto|password|integrity|signature|keyderivation|pbkdf|checksum|\\.bak|\\.lock|format version|invalid header|magic number')
+          for i in range(len(offsets)-1):
+           a,z=offsets[i:i+2]
+           if not 0<=a<=z<=ln or z-a>1600:continue
+           s=b[lo+a:lo+z].decode('utf-8','replace')
+           if pat.search(s) and len(s)<500:
+            if re.search(r'(?i)save|userdata|encrypt|decrypt|cipher|aes|rijndael|hmac|crypto|integrity|keyderivation|pbkdf|checksum|\\.bak|\\.lock',s):
+             print('LIT',i,repr(s))
+          names=b[so:so+sn].split(b'\0')
+          for i,x in enumerate(names):
+           s=x.decode('utf-8','replace')
+           if len(s)<150 and re.search(r'(?i)encrypt|decrypt|cipher|aes|rijndael|hmac|pbkdf|derivekey|save|userdata|cryptograph|integrity|checksum',s):
+            if re.search(r'(?i)save|userdata|aes|rijndael|encrypt|decrypt|derivekey|hmac',s) and not re.search(r'(?i)TLS|SSL|Bouncy|OpenSsl|Pkcs|RSACrypto|DSACrypto|ASN1|X509|Certificate|XmlEnc',s):
+             print('NAME',i,s,'NEAR',','.join(y.decode('utf-8','replace')[:70] for y in names[max(0,i-3):i+4]))
+          p=pathlib.Path('lib/arm64-v8a/libil2cpp.so')
+          data=p.read_bytes()
+          magic=bytes.fromhex('8ec15a02')
+          with p.open('rb') as f:
+           elf=ELFFile(f)
+           segs=[(x['p_offset'],x['p_filesz'],x['p_vaddr']) for x in elf.iter_segments() if x['p_type']=='PT_LOAD']
+           def va(off):
+            for a,n,v in segs:
+             if a<=off<a+n:return v+off-a
+            return 0
+           md=Cs(CS_ARCH_ARM64,CS_MODE_ARM)
+           for m in list(re.finditer(re.escape(magic),data))[:60]:
+            off=m.start(); print('MAGIC_BYTES',hex(off),hex(va(off)),data[max(0,off-16):off+32].hex())
+           # AArch64 movz/movk materialization of the little-endian magic word.
+           for a,n,v in segs:
+            for i in range(a,a+n-4,4):
+             w=struct.unpack_from('<I',data,i)[0]
+             if (w&0x7f800000) not in (0x52800000,0x72800000):continue
+             if ((w>>5)&0xffff) not in (0xc18e,0x025a):continue
+             # require nearby matching halfword in same register
+             reg=w&31
+             matches=[]
+             for j in range(max(a,i-32),min(a+n-4,i+36),4):
+              q=struct.unpack_from('<I',data,j)[0]
+              if (q&0x7f800000) in (0x52800000,0x72800000) and q&31==reg and ((q>>5)&0xffff)==(0x025a if ((w>>5)&0xffff)==0xc18e else 0xc18e):matches.append(j)
+             if not matches or i>min(matches):continue
+             print('MAGIC_CODE',hex(va(i)))
+             start=max(a,i-100);end=min(a+n,i+180)
+             for ins in md.disasm(data[start:end],va(start)):
+              print('ASM',hex(ins.address),ins.mnemonic,ins.op_str)
+          PY
