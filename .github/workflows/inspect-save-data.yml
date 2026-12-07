@@ -73,7 +73,24 @@ jobs:
           strings={}; pos=0
           for s in heap.split(b'\0'):
            strings[pos]=s.decode('utf-8','replace');pos+=len(s)+1
-          targets={'ProfileEnvelope','ProfileEnvelopeSeed','EnsureKeys','Master','AcceptPlainEdits','SealPlainProfilesLocked','PrepareProfileLocked','MarkEdited','ValidateSnapshot','IsEditedOutsideGame','NewAes','WrapKey','Derive','EncryptBytesToFile','DecryptFileToBytes'}
+          targets={'ProfileEnvelope','ProfileEnvelopeSeed','EnsureKeys','Master','AcceptPlainEdits','SealPlainProfilesLocked','PrepareProfileLocked','MarkEdited','ValidateSnapshot','IsEditedOutsideGame','NewAes','WrapKey','Derive','EncryptBytesToFile','DecryptFileToBytes','ReadSealedLines','WriteSealedText'}
+          # v108 uses compact type and method indices; resolve image ownership
+          # before treating a module-local MethodDef token as a native address.
+          ta,tn,tc=h[59:62]
+          for ti in range(7655,7680):
+           row=b[ta+ti*(tn//tc):ta+(ti+1)*(tn//tc)]
+           print('TYPE_ROW',ti,row.hex(),strings.get(struct.unpack_from('<I',row)[0]),strings.get(struct.unpack_from('<I',row,4)[0]))
+          for sec in (65,68):
+           a,n,c=h[sec:sec+3]
+           for ix in range(c):
+            row=b[a+ix*(n//c):a+(ix+1)*(n//c)]
+            s=[(j,strings.get(struct.unpack_from('<I',row,j)[0])) for j in range(len(row)-3) if strings.get(struct.unpack_from('<I',row,j)[0],'').endswith('.dll')]
+            print('IMAGE_ROW',sec,ix,row.hex(),s)
+          ma,mn,mc=h[17:20]
+          for ix in range(59165,59200):
+           row=b[ma+30*ix:ma+30*(ix+1)]
+           print('PROFILE_METHOD',ix,strings.get(struct.unpack_from('<I',row)[0]),struct.unpack_from('<H',row,4)[0],hex(struct.unpack_from('<I',row,18)[0]),row.hex())
+
           # Include adjacent unique method names and report exact metadata records.
           seq=list(strings.items())
           for i,(off,name) in enumerate(seq):
@@ -92,7 +109,7 @@ jobs:
             if k not in keys:continue
             tokens=[(j,struct.unpack_from('<I',row,j)[0]) for j in range(len(row)-3) if row[j+3]==6 and 0<struct.unpack_from('<I',row,j)[0]&0xffffff<200000]
             print('RECORD',sec,ix,stride,strings[k],row.hex(),tokens)
-            if sec==17 or (stride==30 and tokens):
+            if sec==17 and struct.unpack_from('<H',row,4)[0] in (7662,7663,7673,7674):
              methods.append((strings[k],ix,tokens))
           path=pathlib.Path('lib/arm64-v8a/libil2cpp.so')
           data=path.read_bytes()
@@ -120,10 +137,10 @@ jobs:
             p=off(v)
             return struct.unpack_from('<I',data,p)[0] if p is not None and p+4<=len(data) else 0
            names=[]
-           for m in re.finditer(rb'Assembly-CSharp(?:-firstpass)?\.dll\x00',data):
+           for m in re.finditer(rb'(?<![A-Za-z0-9_.-])[A-Za-z][A-Za-z0-9_.-]{2,100}\.dll\x00',data):
             v=va(m.start())
             if v is not None:names.append((v,m.group().decode().strip('\0')))
-           print('MODULE_STRINGS',names)
+           print('MODULE_STRINGS',names[:300])
            md=Cs(CS_ARCH_ARM64,CS_MODE_ARM)
            for s,name in names:
             refs={k for k,v in reloc.items() if v==s}
@@ -134,6 +151,7 @@ jobs:
              sample=[q(table+i*8) for i in range(min(count,25))]
              print('MODULE_CANDIDATE',name,hex(ptr),count,hex(table),sum(iscode(x) for x in sample))
              if not any(iscode(x) for x in sample):continue
+             if not re.search(r'(?i)eclipse|assembly-csharp|shadow|game|definitive',name):continue
              for method,ix,tokens in methods:
               for j,token in tokens:
                rid=token&0xffffff
@@ -143,6 +161,7 @@ jobs:
                print('METHOD_ARM64',method,ix,hex(token),hex(addr))
                p=off(addr)
                if method not in {'EnsureKeys','Master','AcceptPlainEdits','NewAes','PrepareProfileLocked','SealPlainProfilesLocked','ProfileEnvelopeSeed'}:continue
-               for ins in md.disasm(data[p:p+480],addr):
+               nextaddr=min((q(table+i*8) for i in range(rid,min(count,rid+15)) if q(table+i*8)>addr),default=addr+960)
+               for ins in md.disasm(data[p:p+min(1600,nextaddr-addr)],addr):
                 print('DISASM',method,hex(ins.address),ins.mnemonic,ins.op_str)
           PY
