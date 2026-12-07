@@ -54,3 +54,57 @@ jobs:
             keys=sorted(set(re.findall(r'(?i)\b(?:coins?|gems?|gold|money|currency|wallet|balance|playerprefs|persistentdatapath|savegame|progress|inventory|profile)\b',t)))
             if keys: print('TEXT_KEYS',f,','.join(keys))
           PY
+      - name: Trace Unity persistence and currency identifiers
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/eclipse/extracted"
+          python3 - <<'PY'
+          import pathlib,re,struct,zipfile,tarfile,collections
+          root=pathlib.Path('.')
+          m=root/'assets/bin/Data/Managed/Metadata/global-metadata.dat'
+          b=m.read_bytes()
+          print('METADATA_HEADER',b[:32].hex(),len(b))
+          # Unity IL2CPP metadata string heap, with raw string fallback.
+          if len(b)>32 and struct.unpack_from('<I',b)[0]==0xfab11baf:
+           off,n=struct.unpack_from('<II',b,24)
+           print('HEAP',off,n)
+           heap=b[off:off+n] if 0<off<len(b) and 0<n<=len(b)-off else b
+          else: heap=b
+          ss=list(dict.fromkeys(x.decode('ascii') for x in re.findall(rb'[\x20-\x7e]{4,}',heap)))
+          strong=re.compile(r'(?i)savegame|savedata|savefile|savepath|saveprofile|loadgame|loadsave|loadprofile|users\.xml|user\.xml|playerprefs|persistentdatapath|localstorage|localprofile|playerdata|playerprofile|currency|wallet|balance|coins|gems|gold|money|serializeprofile|encryptsave|decryptsave')
+          files=re.compile(r'(?i)(?:save|profile|user|progress|player|wallet|settings|data)[^ /\\]{0,50}\.(?:json|xml|dat|bin|sav|db|bytes|txt|ini)\b')
+          for x in [x for x in ss if strong.search(x) or files.search(x)][:500]: print('META',x[:250])
+          for p in (root/'lib/arm64-v8a').glob('*.so'):
+           if p.name!='libil2cpp.so':continue
+           data=p.read_bytes()
+           hits=collections.Counter()
+           for m in re.finditer(rb'[\x20-\x7e]{5,}',data):
+            x=m.group().decode('ascii')
+            if files.search(x) or re.search(r'(?i)persistentDataPath|SaveFile|SaveData|LoadSave|PlayerPrefs|users\.xml|CurrencyBalance',x):
+             if len(x)<250:hits[x]+=1
+           for x,n in hits.most_common(160):print('NATIVE',x,n)
+          for p in (root/'assets/BundledMods').glob('*.zip'):
+           with zipfile.ZipFile(p) as z:
+            for n in z.namelist():
+             if not n.lower().endswith(('.lua','.json','.xml','.txt')):continue
+             if z.getinfo(n).file_size>2000000:continue
+             lines=z.read(n).decode('utf-8','replace').splitlines()
+             if not n.lower().endswith('.lua') and not re.search(r'(?i)save|profile|progress|currency|player|config|user',n):continue
+             for i,line in enumerate(lines,1):
+              if strong.search(line) or files.search(line) or re.search(r'(?i)\b(?:coins?|gems?|gold|money|currency|wallet)\b',line):
+               print('MOD',p.name,n,i,line.strip()[:240])
+          for p in (root/'assets/SF2Content/ArtBundles').glob('*.tar'):
+           if p.name not in ('USERS.tar','ITEMS.tar'):continue
+           with tarfile.open(p) as t:
+            members=t.getmembers()
+            print('TAR',p.name,len(members))
+            for v in members[:35]:print('TAR_ENTRY',p.name,v.name,v.size)
+          PY
+          # Decode manifest package name when the runner Android SDK is available.
+          AAPT="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -type f -name aapt 2>/dev/null | sort -V | tail -1 || true)"
+          if [[ -n "$AAPT" ]]; then
+            cd "$RUNNER_TEMP/eclipse"
+            cat Eclipse-1.0.2.zip.001 Eclipse-1.0.2.zip.002 > combined.apk
+            "$AAPT" dump badging combined.apk 2>/dev/null | head -8 || true
+          fi
