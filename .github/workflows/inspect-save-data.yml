@@ -54,28 +54,95 @@ jobs:
             keys=sorted(set(re.findall(r'(?i)\b(?:coins?|gems?|gold|money|currency|wallet|balance|playerprefs|persistentdatapath|savegame|progress|inventory|profile)\b',t)))
             if keys: print('TEXT_KEYS',f,','.join(keys))
           PY
-      - name: Trace supported campaign save editing options
+      - name: Map profile envelope methods to ARM64 implementations
         shell: bash
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/eclipse/extracted"
+          python3 -m pip install --quiet --disable-pip-version-check capstone pyelftools
           python3 - <<'PY'
-          import pathlib,re,struct
+          import pathlib,re,struct,collections
+          from elftools.elf.elffile import ELFFile
+          from elftools.elf.relocation import RelocationSection
+          from capstone import Cs,CS_ARCH_ARM64,CS_MODE_ARM
           b=pathlib.Path('assets/bin/Data/Managed/Metadata/global-metadata.dat').read_bytes()
-          o,n,c=struct.unpack_from('<III',b,8)
-          lo,ln,lc=struct.unpack_from('<III',b,20)
-          so,sn,sc=struct.unpack_from('<III',b,32)
-          offsets=struct.unpack_from('<'+'I'*c,b,o)
-          names=[x.decode('utf-8','replace') for x in b[so:so+sn].split(b'\0')]
-          for i in range(70090,min(70430,len(names))):
-           print('SAVE_NAME',i,names[i])
-          for i,name in enumerate(names):
-           if re.search(r'(?i)AcceptPlainEdits|PlainProfile|SealProfile|SaveProtection|SavesProtection|CheatsCaption|SetCheats|UnlockCheats|SaveProtectionEnabled|PlainEdits|CheatMenu|CheatSettings',name):
-            print('SAVE_OPTION',i,repr(name),'NEAR',repr(names[max(0,i-12):i+13]))
-          for i in range(len(offsets)-1):
-           a,z=offsets[i:i+2]
-           if not 0<=a<=z<=ln or z-a>1800:continue
-           s=b[lo+a:lo+z].decode('utf-8','replace')
-           if re.search(r'(?i)plain|unprotect|save protection|saves protection|outside the game|cheat|\.esav|edited|seal(ed)? profile|save format|save file is damaged|edit.*save|save.*edit',s):
-            if len(s)<800:print('OPTION_LITERAL',i,repr(s))
+          h=struct.unpack_from('<'+'I'*120,b)
+          print('SECTIONS',[(i,*h[i:i+3]) for i in range(2,119,3)])
+          so,sn,sc=h[8:11]
+          heap=b[so:so+sn]
+          strings={}; pos=0
+          for s in heap.split(b'\0'):
+           strings[pos]=s.decode('utf-8','replace');pos+=len(s)+1
+          targets={'ProfileEnvelope','ProfileEnvelopeSeed','EnsureKeys','Master','AcceptPlainEdits','SealPlainProfilesLocked','PrepareProfileLocked','MarkEdited','ValidateSnapshot','IsEditedOutsideGame','NewAes','WrapKey','Derive','EncryptBytesToFile','DecryptFileToBytes'}
+          # Include adjacent unique method names and report exact metadata records.
+          seq=list(strings.items())
+          for i,(off,name) in enumerate(seq):
+           if name=='ProfileEnvelope':
+            for j,(a,x) in enumerate(seq[max(0,i-24):i+24]):print('ENVELOPE_NEAR',a,x)
+          keys={k for k,v in strings.items() if v in targets}
+          methods=[]
+          for sec in range(2,110,3):
+           a,n,c=h[sec:sec+3]
+           if not c or not n or n%c or n//c not in range(16,65) or a+n>len(b):continue
+           stride=n//c
+           for ix in range(c):
+            row=b[a+ix*stride:a+(ix+1)*stride]
+            if len(row)<4:continue
+            k=struct.unpack_from('<I',row)[0]
+            if k not in keys:continue
+            tokens=[(j,struct.unpack_from('<I',row,j)[0]) for j in range(len(row)-3) if row[j+3]==6 and 0<struct.unpack_from('<I',row,j)[0]&0xffffff<200000]
+            print('RECORD',sec,ix,stride,strings[k],row.hex(),tokens)
+            if sec==17 or (stride==30 and tokens):
+             methods.append((strings[k],ix,tokens))
+          path=pathlib.Path('lib/arm64-v8a/libil2cpp.so')
+          data=path.read_bytes()
+          with path.open('rb') as f:
+           elf=ELFFile(f)
+           segs=[(x['p_offset'],x['p_filesz'],x['p_vaddr'],x['p_flags']) for x in elf.iter_segments() if x['p_type']=='PT_LOAD']
+           def va(off):
+            for a,n,v,fl in segs:
+             if a<=off<a+n:return v+off-a
+           def off(v):
+            for a,n,s,fl in segs:
+             if s<=v<s+n:return a+v-s
+           def iscode(v):
+            return any(s<=v<s+n and fl&1 for a,n,s,fl in segs)
+           reloc={}
+           for sec in elf.iter_sections():
+            if isinstance(sec,RelocationSection):
+             for r in sec.iter_relocations():
+              if r.is_RELA():reloc[r['r_offset']]=r['r_addend']
+           def q(v):
+            if v in reloc:return reloc[v]
+            p=off(v)
+            return struct.unpack_from('<Q',data,p)[0] if p is not None and p+8<=len(data) else 0
+           def u(v):
+            p=off(v)
+            return struct.unpack_from('<I',data,p)[0] if p is not None and p+4<=len(data) else 0
+           names=[]
+           for m in re.finditer(rb'Assembly-CSharp(?:-firstpass)?\.dll\x00',data):
+            v=va(m.start())
+            if v is not None:names.append((v,m.group().decode().strip('\0')))
+           print('MODULE_STRINGS',names)
+           md=Cs(CS_ARCH_ARM64,CS_MODE_ARM)
+           for s,name in names:
+            refs={k for k,v in reloc.items() if v==s}
+            refs.update(va(m.start()) for m in re.finditer(re.escape(struct.pack('<Q',s)),data) if m.start()%8==0)
+            for ptr in sorted(x for x in refs if x is not None):
+             count=u(ptr+8);table=q(ptr+16)
+             if not 100<count<180000 or off(table) is None:continue
+             sample=[q(table+i*8) for i in range(min(count,25))]
+             print('MODULE_CANDIDATE',name,hex(ptr),count,hex(table),sum(iscode(x) for x in sample))
+             if not any(iscode(x) for x in sample):continue
+             for method,ix,tokens in methods:
+              for j,token in tokens:
+               rid=token&0xffffff
+               if rid>count:continue
+               addr=q(table+(rid-1)*8)
+               if not iscode(addr):continue
+               print('METHOD_ARM64',method,ix,hex(token),hex(addr))
+               p=off(addr)
+               if method not in {'EnsureKeys','Master','AcceptPlainEdits','NewAes','PrepareProfileLocked','SealPlainProfilesLocked','ProfileEnvelopeSeed'}:continue
+               for ins in md.disasm(data[p:p+480],addr):
+                print('DISASM',method,hex(ins.address),ins.mnemonic,ins.op_str)
           PY
