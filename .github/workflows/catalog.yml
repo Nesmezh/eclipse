@@ -1,0 +1,60 @@
+name: Eclipse inventory catalog
+on:
+  push:
+    branches: [max-save-catalog]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Extract game catalog sources
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/eclipse"
+          cd "$RUNNER_TEMP/eclipse"
+          gh release download eclipse --repo "$GITHUB_REPOSITORY" --pattern 'Eclipse-1.0.2.zip.*'
+          7z l -slt Eclipse-1.0.2.zip.001 | grep '^Path = ' 
+          7z x -y Eclipse-1.0.2.zip.001 -oextracted 'assets/bin/Data/*' 'assets/BundledMods/*' > /dev/null
+          python3 -m pip install --quiet UnityPy
+          python3 - <<'PY'
+          import pathlib,zipfile,re
+          import UnityPy
+          root=pathlib.Path('extracted')
+          pat=re.compile(r'(?i)weapon|enchant|experience|level|forge|item|currency|perk|progress')
+          for p in (root/'assets/BundledMods').glob('*.zip'):
+           with zipfile.ZipFile(p) as z:
+            for n in z.namelist():
+             if not n.lower().endswith(('.xml','.json','.lua','.yml','.yaml')):continue
+             if pat.search(n):
+              print('MOD_PATH',p.name,n)
+              b=z.read(n)
+              if n.lower().endswith('.xml') and len(b)<2000000:
+               print('MOD_XML_HEAD',n,b[:500].decode('utf-8','replace'))
+          data=root/'assets/bin/Data'
+          for f in data.rglob('*'):
+           if not f.is_file() or 'Managed' in f.parts or f.suffix.lower() in ('.json','.res',' .ress','.config','.resource'):continue
+           try:
+            env=UnityPy.load(str(f))
+            for obj in env.objects:
+             if obj.type.name!='TextAsset':continue
+             t=obj.read()
+             name=t.m_Name
+             raw=t.m_Script
+             if isinstance(raw,str):raw=raw.encode('utf-8','surrogateescape')
+             if pat.search(name) or name.lower() in ('list','shop','characterprogress'):
+              print('TEXT_ASSET',f.name,name,len(raw),repr(raw[:350]))
+              if b'<Item' in raw or b'<Weapon' in raw or b'<Level' in raw or b'<Enchantment' in raw:
+               out=pathlib.Path('catalog');out.mkdir(exist_ok=True)
+               safe=re.sub(r'[^a-zA-Z0-9._-]','_',name)
+               (out/(safe+'_'+str(obj.path_id)+'.txt')).write_bytes(raw)
+           except Exception as e: print('ASSET_ERROR',f.name,str(e)[:160])
+          for p in pathlib.Path('catalog').glob('*'):
+           s=p.read_text(errors='replace')
+           ids=sorted(set(re.findall(r'(?:Name|ID|Id)="((?:WEAPON|ARMOR|HELM|MAGIC|RANGED|ENCHANT)[A-Za-z0-9_./:-]+)"',s)))
+           print('CATALOG',p.name,len(ids),','.join(ids)[:30000])
+          PY
