@@ -12,13 +12,22 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      - name: Verify runner availability
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 --version
+          gh --version
+          df -h "$RUNNER_TEMP"
       - name: Extract game catalog sources
+        shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/eclipse"
           cd "$RUNNER_TEMP/eclipse"
           gh release download eclipse --repo "$GITHUB_REPOSITORY" --pattern 'Eclipse-1.0.2.zip.*'
-          7z l -slt Eclipse-1.0.2.zip.001 | grep '^Path = ' 
+          7z l -slt Eclipse-1.0.2.zip.001 > inventory.txt
+          grep '^Path = ' inventory.txt
           7z x -y Eclipse-1.0.2.zip.001 -oextracted 'assets/bin/Data/*' 'assets/BundledMods/*' > /dev/null
           python3 -m pip install --quiet UnityPy
           python3 - <<'PY'
