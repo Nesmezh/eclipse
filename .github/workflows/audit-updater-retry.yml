@@ -1,0 +1,121 @@
+name: Audit Eclipse updater — retry
+on:
+  push:
+    branches: [disable-updates]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download original APK and extract metadata
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/eclipse"
+          cd "$RUNNER_TEMP/eclipse"
+          gh release download eclipse --repo "$GITHUB_REPOSITORY" --pattern 'Eclipse-1.0.2.zip.*'
+          7z x -y Eclipse-1.0.2.zip.001 -oextracted 'assets/bin/Data/Managed/Metadata/global-metadata.dat' 'lib/arm64-v8a/libil2cpp.so' 'lib/armeabi-v7a/libil2cpp.so' 'AndroidManifest.xml' > /dev/null
+          ls -l extracted/lib/*/libil2cpp.so
+      - name: Resolve update module and call sites
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/eclipse/extracted"
+          python3 -m pip install --quiet pyelftools capstone
+          python3 - <<'PY'
+          import pathlib,re,struct,collections
+          from elftools.elf.elffile import ELFFile
+          from elftools.elf.relocation import RelocationSection
+          from capstone import Cs,CS_ARCH_ARM64,CS_MODE_ARM
+          b=pathlib.Path('assets/bin/Data/Managed/Metadata/global-metadata.dat').read_bytes()
+          h=struct.unpack_from('<120I',b)
+          a,n,c=h[8:11]
+          names={}; p=0
+          for s in b[a:a+n].split(b'\0'):
+           names[p]=s.decode('utf-8','replace');p+=len(s)+1
+          ia,ins,ic=h[65:68]
+          ta,tn,tc=h[59:62]
+          ma,mn,mc=h[17:20]
+          module_types={}
+          for i in range(ic):
+           row=b[ia+i*(ins//ic):ia+(i+1)*(ins//ic)]
+           name=names.get(struct.unpack_from('<I',row)[0],'')
+           if len(row)<12:continue
+           start,count=struct.unpack_from('<HH',row,8)
+           if name.endswith('.dll'):
+            module_types[name]=(start,count)
+            if name in ('Eclipse.Updates.dll','Eclipse.Runtime.dll','Assembly-CSharp.dll'):
+             print('IMAGE',name,start,count,row.hex())
+          methods=collections.defaultdict(list)
+          for i in range(mc):
+           row=b[ma+i*(mn//mc):ma+(i+1)*(mn//mc)]
+           name=names.get(struct.unpack_from('<I',row)[0],'')
+           ty=struct.unpack_from('<H',row,4)[0]
+           tok=struct.unpack_from('<I',row,18)[0]
+           methods[ty].append((i,name,tok,row.hex()))
+          pattern=re.compile(r'(?i)update(check|service|manager|client|screen|dialog|download|settings|prompt|manifest)|checkforupdate|checkupdate|installapk|downloadapk|forceupdate|mandatoryupdate|versioncheck|drawupdate|phoneupdate|autoupdate|updateavailable|updateservice')
+          chosen=[]
+          for i in range(tc):
+           row=b[ta+i*(tn//tc):ta+(i+1)*(tn//tc)]
+           name=names.get(struct.unpack_from('<I',row)[0],'')
+           ns=names.get(struct.unpack_from('<I',row,4)[0],'')
+           owner=next((x for x,(s,k) in module_types.items() if s<=i<s+k),'?')
+           all_methods=methods[i]
+           selected=[m for m in all_methods if pattern.search(m[1])]
+           if owner=='Eclipse.Updates.dll':
+            selected=all_methods
+           elif pattern.search(name):
+            selected=all_methods
+           if not selected:continue
+           print('TYPE',owner,i,ns,name)
+           for ix,method,tok,raw in selected:
+            print('METHOD',owner,i,name,ix,method,hex(tok),raw)
+            if owner!='?' and tok>>24==6:chosen.append((owner,name,method,tok&0xffffff))
+          path=pathlib.Path('lib/arm64-v8a/libil2cpp.so')
+          data=path.read_bytes()
+          with path.open('rb') as f:
+           elf=ELFFile(f)
+           segs=[(x['p_offset'],x['p_filesz'],x['p_vaddr'],x['p_flags']) for x in elf.iter_segments() if x['p_type']=='PT_LOAD']
+           def off(v):
+            for a,n,s,fl in segs:
+             if s<=v<s+n:return a+v-s
+           def va(p):
+            for a,n,s,fl in segs:
+             if a<=p<a+n:return s+p-a
+           def iscode(v):return any(s<=v<s+n and fl&1 for a,n,s,fl in segs)
+           reloc={}
+           for sec in elf.iter_sections():
+            if isinstance(sec,RelocationSection):
+             for r in sec.iter_relocations():
+              if r.is_RELA():reloc[r['r_offset']]=r['r_addend']
+           def q(v):
+            if v in reloc:return reloc[v]
+            p=off(v)
+            return struct.unpack_from('<Q',data,p)[0] if p is not None and p+8<=len(data) else 0
+           def u(v):
+            p=off(v)
+            return struct.unpack_from('<I',data,p)[0] if p is not None and p+4<=len(data) else 0
+           md=Cs(CS_ARCH_ARM64,CS_MODE_ARM)
+           for owner in sorted({x[0] for x in chosen}):
+            for m in re.finditer(re.escape(owner.encode()+b'\0'),data):
+             s=va(m.start())
+             if s is None:continue
+             refs={k for k,v in reloc.items() if v==s}
+             refs.update(va(m.start()) for m in re.finditer(re.escape(struct.pack('<Q',s)),data) if m.start()%8==0)
+             for ptr in sorted(x for x in refs if x is not None):
+              count=u(ptr+8);table=q(ptr+16)
+              if not 1<=count<180000 or off(table) is None:continue
+              if not any(iscode(q(table+i*8)) for i in range(min(count,25))):continue
+              print('MODULE',owner,hex(ptr),count,hex(table))
+              for mod,ty,name,rid in chosen:
+               if mod!=owner or not 1<=rid<=count:continue
+               addr=q(table+(rid-1)*8)
+               if not iscode(addr):continue
+               p=off(addr)
+               print('ARM64',owner,ty,name,rid,hex(addr),hex(p),data[p:p+16].hex())
+               if pattern.search(name) or (owner=='Eclipse.Updates.dll' and re.search(r'(?i)check|download|install|start|fetch|request|initialize',name)):
+                for ins in md.disasm(data[p:p+96],addr):print('ASM',ty,name,hex(ins.address),ins.mnemonic,ins.op_str)
+          PY
