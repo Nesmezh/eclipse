@@ -1,0 +1,56 @@
+name: Inspect Eclipse save-data paths
+on:
+  push:
+    branches: [audit-save-data]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download the two private release parts
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/eclipse"
+          cd "$RUNNER_TEMP/eclipse"
+          gh release download eclipse --repo "$GITHUB_REPOSITORY" --pattern 'Eclipse-1.0.2.zip.*'
+          ls -lh
+      - name: Inventory archive and inspect save-related files
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/eclipse"
+          7z l -slt Eclipse-1.0.2.zip.001 > inventory.txt
+          python3 - <<'PY'
+          import re, pathlib
+          p=pathlib.Path('inventory.txt').read_text(errors='replace')
+          paths=re.findall(r'^Path = (.+)$',p,re.M)
+          print('ARCHIVE_ENTRIES',len(paths))
+          pat=re.compile(r'(?i)save|profile|player|progress|prefs|wallet|currency|money|coins|gems|inventory|persistent|account|settings|config|globalgamemanagers|assembly-csharp|gameassembly|il2cpp|\.apk$|\.exe$|\.obb$|\.pck$|\.pak$|\.db$|\.sqlite|\.json$|\.xml$|\.dat$|\.sav$|\.ini$')
+          for x in paths[:70]: print('TOP',x)
+          for x in [x for x in paths if pat.search(x)][:500]: print('MATCH',x)
+          PY
+          7z x -y Eclipse-1.0.2.zip.001 -oextracted > /dev/null
+          python3 - <<'PY'
+          import pathlib,re,zipfile
+          root=pathlib.Path('extracted')
+          pat=re.compile(r'(?i)save|profile|player|progress|prefs|wallet|currency|money|coins|gems|inventory|persistent|account|settings|config|globalgamemanagers|assembly-csharp|gameassembly|il2cpp')
+          for f in root.rglob('*'):
+           if not f.is_file(): continue
+           if f.suffix.lower() in ('.apk','.zip','.jar'):
+            try:
+             with zipfile.ZipFile(f) as z:
+              print('NESTED',f,len(z.namelist()))
+              for n in [n for n in z.namelist() if pat.search(n)][:150]: print('NESTED_MATCH',n)
+            except Exception as e: print('NESTED_ERROR',str(e))
+           if pat.search(f.name) and f.stat().st_size<2000000 and f.suffix.lower() in ('.json','.xml','.txt','.ini','.cfg','.sav','.dat','.prefs'):
+            b=f.read_bytes()
+            if b'\x00' in b[:512]: continue
+            t=b.decode('utf-8',errors='replace')
+            keys=sorted(set(re.findall(r'(?i)\b(?:coins?|gems?|gold|money|currency|wallet|balance|playerprefs|persistentdatapath|savegame|progress|inventory|profile)\b',t)))
+            if keys: print('TEXT_KEYS',f,','.join(keys))
+          PY
