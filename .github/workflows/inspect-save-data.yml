@@ -108,3 +108,40 @@ jobs:
             cat Eclipse-1.0.2.zip.001 Eclipse-1.0.2.zip.002 > combined.apk
             "$AAPT" dump badging combined.apk 2>/dev/null | head -8 || true
           fi
+      - name: Identify save filenames and serialization from full metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/eclipse/extracted"
+          python3 - <<'PY'
+          import pathlib,re,struct,collections
+          b=pathlib.Path('assets/bin/Data/Managed/Metadata/global-metadata.dat').read_bytes()
+          # Custom metadata v108: don't presume legacy offset positions.
+          print('HEADER_WORDS',struct.unpack_from('<'+'I'*48,b))
+          pat=re.compile(r'(?i)savegame|savedata|savefile|savepath|savefolder|savedirectory|saveprofile|loadgame|loadsave|loadprofile|users\.xml|user\.xml|persistentdatapath|localstorage|localprofile|playerdata|playerprofile|currencybalance|wallet|coinsbalance|gemsbalance|serializeprofile|encryptsave|decryptsave|save_slot|saveslot|savemanager|saveprovider|savebackend|savecontroller|savehandler|savecodec|saveformat|profilemanager|profiledata|profilepath|progressdata|progresssave|saveversion|saveexport|saveimport')
+          filename=re.compile(r'(?i)(?:[\w.-]+[/\\])*[\w.-]*(?:save|profile|user|progress|player|wallet|settings)[\w.-]*\.(?:json|xml|dat|bin|sav|db|bytes|txt|ini|bak|zip|es3)\b')
+          cur=re.compile(r'(?i)^(?:get_|set_|m_|_)?(?:coins|gems|gold|money|currency|currencies|balance|wallet|softcurrency|hardcurrency|premiumcurrency)(?:[A-Z_].*)?$')
+          candidates=[]
+          for match in re.finditer(rb'[\x20-\x7e]{3,}',b):
+           x=match.group().decode('ascii')
+           if len(x)<=300 and (pat.search(x) or filename.search(x) or cur.fullmatch(x)):
+            candidates.append((match.start(),x))
+          print('ASCII_CANDIDATES',len(candidates))
+          for off,x in candidates[:1300]:print('ID',hex(off),x)
+          for p in (pathlib.Path('lib/arm64-v8a/libil2cpp.so'),):
+           with p.open('rb') as f: data=f.read()
+           for match in re.finditer(rb'(?:[\x20-\x7e]\x00){5,}',data):
+            if len(match.group())>600:continue
+            x=match.group().decode('utf-16le')
+            if pat.search(x) or filename.search(x):print('UTF16',x)
+          # Decode literal records by scanning plausible header entries. v108
+          # stores section descriptors differently from old Unity versions.
+          words=struct.unpack_from('<'+'I'*120,b)
+          for i in range(2,len(words)-1):
+           off,n=words[i:i+2]
+           if not (480<=off<len(b) and 8<=n<=len(b)-off):continue
+           block=b[off:off+n]
+           if n>3000000:continue
+           for match in re.finditer(rb'(?i)(?:save|profile|player|progress|user)[a-z0-9_./-]{0,40}\.(?:json|xml|dat|bin|sav|db|bak|txt)\b',block):
+            print('LITERAL_FILE',i,hex(off+match.start()),match.group().decode('ascii'))
+          PY
