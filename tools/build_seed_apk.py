@@ -1,7 +1,8 @@
 """Add a private startup provider to Android binary XML without changing existing IDs."""
 import struct
 from pathlib import Path
-import re, zipfile, shutil, sys, xml.etree.ElementTree as ET
+import re, zipfile, shutil, sys
+from profile_envelope import verify_seed
 U16=lambda b,p:struct.unpack_from('<H',b,p)[0]
 U32=lambda b,p:struct.unpack_from('<I',b,p)[0]
 P=lambda *v:struct.pack('<'+'I'*len(v),*v)
@@ -126,8 +127,7 @@ def rewrite(raw):
     return bytes(header)+data
 def build(original,output,save,dex):
     raw=Path(save).read_bytes()
-    w=ET.fromstring(raw).find('./Warriors/Warrior')
-    assert all(w.get(k)==v for k,v in {'Money':'999999999','Bonus':'999999999','Level':'52'}.items())
+    verify_seed(raw)
     zipfile.ZIP64_LIMIT=0xffffffff
     with zipfile.ZipFile(original) as src:
         names=src.namelist()

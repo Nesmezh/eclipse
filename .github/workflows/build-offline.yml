@@ -1,4 +1,4 @@
-name: Build Eclipse offline APK with bundled save
+name: Build Eclipse offline APK with encrypted save
 on:
   push:
     branches: [offline-apk]
@@ -6,7 +6,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: eclipse-offline-seed
+  group: eclipse-offline-sealed
   cancel-in-progress: false
 jobs:
   offline:
@@ -28,6 +28,12 @@ jobs:
           cat Eclipse-1.0.2.zip.001 Eclipse-1.0.2.zip.002 > original.apk
           rm Eclipse-1.0.2.zip.001 Eclipse-1.0.2.zip.002
           df -h .
+      - name: Encrypt and verify original-format users.xml
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet cryptography
+          python3 tools/profile_envelope.py seed/users.xml "$RUNNER_TEMP/eclipse-offline/users.xml"
       - name: Compile first-launch save provider and repack offline APK
         shell: bash
         run: |
@@ -42,7 +48,7 @@ jobs:
           javac -source 8 -target 8 -cp "$PLATFORM" -d compiled "$GITHUB_WORKSPACE/tools/SaveSeedProvider.java"
           "$BT/d8" --min-api 21 --lib "$PLATFORM" --output dex compiled/eclipse/offline/seed/SaveSeedProvider.class
           "$BT/aapt2" dump badging original.apk | grep -E '^(package:|sdkVersion:)'
-          python3 "$GITHUB_WORKSPACE/tools/build_seed_apk.py" original.apk unsigned.apk "$GITHUB_WORKSPACE/seed/users.xml" dex/classes.dex
+          python3 "$GITHUB_WORKSPACE/tools/build_seed_apk.py" original.apk unsigned.apk "$RUNNER_TEMP/eclipse-offline/users.xml" dex/classes.dex
           rm original.apk
       - name: Align, sign, and verify offline APK
         shell: bash
@@ -68,14 +74,14 @@ jobs:
           "$BT/aapt2" dump xmltree --file AndroidManifest.xml Eclipse-1.0.2-offline-save.apk > manifest.txt
           grep -F 'eclipse.offline.seed.SaveSeedProvider' manifest.txt
           grep -F 'com.teamdefinitive.projecteclipse.offline.seed' manifest.txt
-          python3 -c 'import sys,zipfile,pathlib; z=zipfile.ZipFile(sys.argv[1]); assert z.read("assets/eclipse_seed/users.xml")==pathlib.Path(sys.argv[2]).read_bytes()' Eclipse-1.0.2-offline-save.apk "$GITHUB_WORKSPACE/seed/users.xml"
+          python3 -c 'import sys,zipfile,pathlib; z=zipfile.ZipFile(sys.argv[1]); assert z.read("assets/eclipse_seed/users.xml")==pathlib.Path(sys.argv[2]).read_bytes()' Eclipse-1.0.2-offline-save.apk "$RUNNER_TEMP/eclipse-offline/users.xml"
           sha256sum Eclipse-1.0.2-offline-save.apk > SHA256SUMS.txt
       - name: Publish verified offline APK with bundled save
         shell: bash
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/eclipse-offline"
-          tag="eclipse-offline-save-$GITHUB_RUN_ID"
+          tag="eclipse-offline-encrypted-$GITHUB_RUN_ID"
           apk=Eclipse-1.0.2-offline-save.apk
           if [ "$(stat -c%s "$apk")" -ge 2147483648 ]; then
             split -b 1500M -d -a 3 --numeric-suffixes=1 "$apk" "$apk."
@@ -85,4 +91,4 @@ jobs:
             files=("$apk")
             note="Direct APK download."
           fi
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'Eclipse 1.0.2 — Offline + Save' --notes "Network permissions removed and manifest/signature checked. Contains users.xml and a private first-launch import provider. Runtime acceptance of plaintext by Eclipse has not been verified. Re-signed with a new key; fresh install may be necessary. $note" "permissions.txt" "SHA256SUMS.txt" "${files[@]}"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'Eclipse 1.0.2 — Offline + Encrypted Save' --notes "Network permissions removed and manifest/signature checked. Contains original-format encrypted users.xml (AES-256-CBC, HMAC-SHA256, raw DEFLATE) and a private first-launch import provider. Byte-for-byte original round trip verified independently; Android runtime launch still untested. Re-signed with a new key; fresh install may be necessary. $note" "permissions.txt" "SHA256SUMS.txt" "${files[@]}"

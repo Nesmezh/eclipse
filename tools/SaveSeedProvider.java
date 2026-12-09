@@ -52,7 +52,7 @@ public final class SaveSeedProvider extends ContentProvider {
                 target.delete();
                 throw new IOException("Cannot install save");
             }
-            Log.i(TAG, "Bundled users.xml installed in userdata before Unity startup");
+            Log.i(TAG, "Bundled encrypted users.xml installed in userdata before Unity startup");
         } catch (Exception e) {
             temp.delete();
             Log.e(TAG,"Could not seed profile",e);
