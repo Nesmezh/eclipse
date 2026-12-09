@@ -1,0 +1,86 @@
+name: Build Eclipse with bundled save
+on:
+  push:
+    branches: [embed-max-save]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Android assembly tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y libsmali-java
+          sdkmanager 'build-tools;35.0.0'
+      - name: Download original Eclipse and locate launcher
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/eclipse"
+          cd "$RUNNER_TEMP/eclipse"
+          gh release download eclipse --repo "$GITHUB_REPOSITORY" --pattern 'Eclipse-1.0.2.zip.*'
+          cat Eclipse-1.0.2.zip.001 Eclipse-1.0.2.zip.002 > original.apk
+          rm Eclipse-1.0.2.zip.001 Eclipse-1.0.2.zip.002
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging original.apk > badging.txt
+          grep '^launchable-activity:' badging.txt
+          python3 -c 'import re,pathlib; s=pathlib.Path("badging.txt").read_text(); print(re.search(r"launchable-activity: name=\x27([^\x27]+)\x27",s)[1])' > launcher.txt
+          unzip -p original.apk classes.dex > classes.dex
+      - name: Add first-launch save initializer
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/eclipse"
+          java -jar /usr/share/java/baksmali.jar disassemble classes.dex -o smali
+          python3 "$GITHUB_WORKSPACE/tools/patch_launcher.py" smali "$(cat launcher.txt)" "$GITHUB_WORKSPACE"
+          java -jar /usr/share/java/smali.jar assemble smali -o classes.dex
+          mkdir -p assets/userdata
+          cp "$GITHUB_WORKSPACE/users.xml" assets/userdata/users.xml
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("original.apk") as z:
+              for n in z.namelist():
+                  if n.startswith("META-INF/") and (n.upper().endswith((".SF",".RSA",".DSA",".EC")) or n.upper()=="META-INF/MANIFEST.MF"):
+                      print(n)
+          PY
+          python3 - <<'PY' > old-signatures.txt
+          import zipfile
+          with zipfile.ZipFile("original.apk") as z:
+              for n in z.namelist():
+                  if n.startswith("META-INF/") and (n.upper().endswith((".SF",".RSA",".DSA",".EC")) or n.upper()=="META-INF/MANIFEST.MF"):
+                      print(n)
+          PY
+          if test -s old-signatures.txt; then zip -d original.apk -@ < old-signatures.txt; fi
+          zip -0 original.apk classes.dex assets/userdata/users.xml
+      - name: Align, sign and verify APK
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/eclipse"
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          "$bt/zipalign" -P 16 -f 4 original.apk aligned.apk
+          rm original.apk
+          keytool -genkeypair -keystore release.jks -storepass eclipsebuild -keypass eclipsebuild -alias eclipse -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Eclipse local build' -noprompt
+          "$bt/apksigner" sign --ks release.jks --ks-pass pass:eclipsebuild --key-pass pass:eclipsebuild --out Eclipse-1.0.2-max-save.apk aligned.apk
+          rm aligned.apk
+          "$bt/apksigner" verify --verbose Eclipse-1.0.2-max-save.apk
+          "$bt/zipalign" -c -P 16 4 Eclipse-1.0.2-max-save.apk
+          unzip -p Eclipse-1.0.2-max-save.apk assets/userdata/users.xml | cmp - "$GITHUB_WORKSPACE/users.xml"
+          sha256sum Eclipse-1.0.2-max-save.apk > Eclipse-1.0.2-max-save.apk.sha256
+      - name: Publish verified package in Releases
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/eclipse"
+          tag="eclipse-max-save-$GITHUB_RUN_NUMBER"
+          mkdir publish
+          if [ "$(stat -c %s Eclipse-1.0.2-max-save.apk)" -lt 2000000000 ]; then
+            mv Eclipse-1.0.2-max-save.apk publish/
+          else
+            split -b 1900M -d -a 3 --numeric-suffixes=1 Eclipse-1.0.2-max-save.apk publish/Eclipse-1.0.2-max-save.apk.
+          fi
+          mv Eclipse-1.0.2-max-save.apk.sha256 publish/
+          printf '%s\n' 'Bundled XML: 999999999 coins, 999999999 gems, level 52 (experience unchanged).' 'New install only: existing userdata is not overwritten.' 'APK signature differs from original; reinstall may be required. Back up your save.' 'If numbered parts are present, concatenate in numeric order to recover the APK; verify SHA-256.' 'Android runtime acceptance of the plaintext profile has not been tested.' > notes.txt
+          gh release create "$tag" publish/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Eclipse 1.0.2 — max save ($GITHUB_RUN_NUMBER)" --notes-file notes.txt
