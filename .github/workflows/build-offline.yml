@@ -1,4 +1,4 @@
-name: Build Eclipse offline APK
+name: Build Eclipse offline APK with bundled save
 on:
   push:
     branches: [offline-apk]
@@ -6,7 +6,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: eclipse-offline-apk
+  group: eclipse-offline-seed
   cancel-in-progress: false
 jobs:
   offline:
@@ -15,6 +15,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v4
       - name: Download original Eclipse 1.0.2
         shell: bash
         run: |
@@ -27,119 +28,22 @@ jobs:
           cat Eclipse-1.0.2.zip.001 Eclipse-1.0.2.zip.002 > original.apk
           rm Eclipse-1.0.2.zip.001 Eclipse-1.0.2.zip.002
           df -h .
-      - name: Remove network permissions from binary Android manifest
+      - name: Compile first-launch save provider and repack offline APK
         shell: bash
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/eclipse-offline"
-          python3 - <<'PY'
-          import struct, zipfile, shutil, re
-          from pathlib import Path
-          BLOCK = {
-              'android.permission.INTERNET',
-              'android.permission.ACCESS_NETWORK_STATE',
-              'android.permission.CHANGE_NETWORK_STATE',
-              'android.permission.ACCESS_WIFI_STATE',
-              'android.permission.CHANGE_WIFI_STATE',
-              'android.permission.CHANGE_WIFI_MULTICAST_STATE',
-              'android.permission.NEARBY_WIFI_DEVICES',
-          }
-          def u16(b, p): return struct.unpack_from('<H', b, p)[0]
-          def u32(b, p): return struct.unpack_from('<I', b, p)[0]
-          def len8(b,p):
-              n=b[p]
-              return (((n&127)<<8)|b[p+1],p+2) if n&128 else (n,p+1)
-          def len16(b,p):
-              n=u16(b,p)
-              return (((n&32767)<<16)|u16(b,p+2),p+4) if n&32768 else (n,p+2)
-          def pool(b):
-              hs=u16(b,2); count=u32(b,8); flags=u32(b,16); start=u32(b,20)
-              out=[]
-              for i in range(count):
-                  p=start+u32(b,hs+4*i)
-                  if flags&256:
-                      _,p=len8(b,p); n,p=len8(b,p)
-                      out.append(b[p:p+n].decode('utf-8'))
-                  else:
-                      n,p=len16(b,p)
-                      out.append(b[p:p+2*n].decode('utf-16le'))
-              return out
-          def rewrite(raw):
-              assert u16(raw,0)==3 and u32(raw,4)==len(raw), 'not a complete binary Android manifest'
-              hs=u16(raw,2); pos=hs; strings=None; out=[]; removed=[]; depth=0; skip=0
-              def s(i):
-                  return strings[i] if i!=0xffffffff else None
-              while pos<len(raw):
-                  typ,ch,n=struct.unpack_from('<HHI',raw,pos)
-                  assert ch>=8 and n>=ch and pos+n<=len(raw)
-                  b=raw[pos:pos+n]; pos+=n
-                  if typ==1:
-                      strings=pool(b)
-                  if typ==0x102:
-                      assert strings is not None
-                      tag=s(u32(b,ch+4))
-                      start,step,count=struct.unpack_from('<HHH',b,ch+8)
-                      attrs={}
-                      for i in range(count):
-                          a=ch+start+i*step
-                          ns,name,value=struct.unpack_from('<III',b,a)
-                          if value==0xffffffff and b[a+15]==3:
-                              value=u32(b,a+16)
-                          attrs[(s(ns),s(name))]=s(value)
-                      android='http://schemas.android.com/apk/res/android'
-                      if tag=='manifest':
-                          assert (android,'sharedUserId') not in attrs, 'shared UID prevents isolated network guarantee'
-                      perm=attrs.get((android,'name'))
-                      if skip:
-                          skip+=1
-                      elif tag.startswith('uses-permission') and perm in BLOCK:
-                          removed.append(perm); skip=1
-                      depth+=1
-                      if skip: continue
-                  elif typ==0x103:
-                      depth-=1
-                      if skip:
-                          skip-=1
-                          continue
-                  elif skip:
-                      continue
-                  out.append(b)
-              assert depth==0 and skip==0
-              result=bytearray(raw[:hs]+b''.join(out))
-              struct.pack_into('<I',result,4,len(result))
-              print('Removed permissions:', removed)
-              return bytes(result),removed
-          # APKs use ordinary ZIP offsets up to 4 GiB; reject ZIP64 rather than
-          # silently emit an APK Android cannot parse.
-          zipfile.ZIP64_LIMIT=0xffffffff
-          with zipfile.ZipFile('original.apk') as src:
-              names=src.namelist()
-              assert names.count('AndroidManifest.xml')==1
-              assert len(set(names))==len(names), 'duplicate ZIP entries'
-              manifest,removed=rewrite(src.read('AndroidManifest.xml'))
-              assert 'android.permission.INTERNET' in removed, 'original INTERNET permission not found'
-              again,remaining=rewrite(manifest)
-              assert again==manifest and not remaining
-              with zipfile.ZipFile('unsigned.apk','w',allowZip64=False) as dst:
-                  for old in src.infolist():
-                      name=old.filename
-                      if re.fullmatch(r'META-INF/(?:MANIFEST\.MF|[^/]+\.(?:SF|RSA|DSA|EC))',name,re.I):
-                          continue
-                      z=zipfile.ZipInfo(name,old.date_time)
-                      z.compress_type=old.compress_type
-                      z.external_attr=old.external_attr
-                      z.internal_attr=old.internal_attr
-                      z.create_system=old.create_system
-                      if name=='AndroidManifest.xml':
-                          dst.writestr(z,manifest)
-                      else:
-                          z.file_size=old.file_size
-                          with src.open(old) as inp,dst.open(z,'w') as out:
-                              shutil.copyfileobj(inp,out,8*1024*1024)
-          with zipfile.ZipFile('unsigned.apk') as z:
-              assert z.read('AndroidManifest.xml')==manifest
-          Path('original.apk').unlink()
-          PY
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          PLATFORM="$ANDROID_HOME/platforms/android-35/android.jar"
+          if [ ! -x "$BT/d8" ] || [ ! -f "$PLATFORM" ]; then
+            sdkmanager 'build-tools;35.0.0' 'platforms;android-35'
+          fi
+          mkdir -p compiled dex
+          javac -source 8 -target 8 -cp "$PLATFORM" -d compiled "$GITHUB_WORKSPACE/tools/SaveSeedProvider.java"
+          "$BT/d8" --min-api 21 --lib "$PLATFORM" --output dex compiled/eclipse/offline/seed/SaveSeedProvider.class
+          "$BT/aapt2" dump badging original.apk | grep -E '^(package:|sdkVersion:)'
+          python3 "$GITHUB_WORKSPACE/tools/build_seed_apk.py" original.apk unsigned.apk "$GITHUB_WORKSPACE/seed/users.xml" dex/classes.dex
+          rm original.apk
       - name: Align, sign, and verify offline APK
         shell: bash
         run: |
@@ -152,23 +56,27 @@ jobs:
           "$BT/zipalign" -P 16 -f 4 unsigned.apk aligned.apk
           rm unsigned.apk
           keytool -genkeypair -keystore offline.jks -storepass eclipseoffline -keypass eclipseoffline -alias offline -keyalg RSA -keysize 3072 -validity 10000 -dname 'CN=Eclipse Offline Build' -noprompt
-          "$BT/apksigner" sign --ks offline.jks --ks-pass pass:eclipseoffline --key-pass pass:eclipseoffline --out Eclipse-1.0.2-offline.apk aligned.apk
+          "$BT/apksigner" sign --ks offline.jks --ks-pass pass:eclipseoffline --key-pass pass:eclipseoffline --out Eclipse-1.0.2-offline-save.apk aligned.apk
           rm aligned.apk offline.jks
-          "$BT/apksigner" verify --verbose Eclipse-1.0.2-offline.apk
-          "$BT/zipalign" -c -P 16 4 Eclipse-1.0.2-offline.apk
-          "$BT/aapt2" dump permissions Eclipse-1.0.2-offline.apk | tee permissions.txt
+          "$BT/apksigner" verify --verbose Eclipse-1.0.2-offline-save.apk
+          "$BT/zipalign" -c -P 16 4 Eclipse-1.0.2-offline-save.apk
+          "$BT/aapt2" dump permissions Eclipse-1.0.2-offline-save.apk | tee permissions.txt
           if grep -Eq 'android\.permission\.(INTERNET|ACCESS_NETWORK_STATE|CHANGE_NETWORK_STATE|ACCESS_WIFI_STATE|CHANGE_WIFI_STATE|CHANGE_WIFI_MULTICAST_STATE|NEARBY_WIFI_DEVICES)' permissions.txt; then
             echo 'Network permission survived repackaging' >&2
             exit 1
           fi
-          sha256sum Eclipse-1.0.2-offline.apk > SHA256SUMS.txt
-      - name: Publish verified offline-only release
+          "$BT/aapt2" dump xmltree --file AndroidManifest.xml Eclipse-1.0.2-offline-save.apk > manifest.txt
+          grep -F 'eclipse.offline.seed.SaveSeedProvider' manifest.txt
+          grep -F 'com.teamdefinitive.projecteclipse.offline.seed' manifest.txt
+          python3 -c 'import sys,zipfile,pathlib; z=zipfile.ZipFile(sys.argv[1]); assert z.read("assets/eclipse_seed/users.xml")==pathlib.Path(sys.argv[2]).read_bytes()' Eclipse-1.0.2-offline-save.apk "$GITHUB_WORKSPACE/seed/users.xml"
+          sha256sum Eclipse-1.0.2-offline-save.apk > SHA256SUMS.txt
+      - name: Publish verified offline APK with bundled save
         shell: bash
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/eclipse-offline"
-          tag="eclipse-offline-$GITHUB_RUN_ID"
-          apk=Eclipse-1.0.2-offline.apk
+          tag="eclipse-offline-save-$GITHUB_RUN_ID"
+          apk=Eclipse-1.0.2-offline-save.apk
           if [ "$(stat -c%s "$apk")" -ge 2147483648 ]; then
             split -b 1500M -d -a 3 --numeric-suffixes=1 "$apk" "$apk."
             files=("$apk".0*)
@@ -177,4 +85,4 @@ jobs:
             files=("$apk")
             note="Direct APK download."
           fi
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'Eclipse 1.0.2 — Offline' --notes "Network permissions removed and manifest/signature checked. This is the offline-only build; bundled save import is not implemented. Re-signed with a new key; fresh install may be necessary. $note" "permissions.txt" "SHA256SUMS.txt" "${files[@]}"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'Eclipse 1.0.2 — Offline + Save' --notes "Network permissions removed and manifest/signature checked. Contains users.xml and a private first-launch import provider. Runtime acceptance of plaintext by Eclipse has not been verified. Re-signed with a new key; fresh install may be necessary. $note" "permissions.txt" "SHA256SUMS.txt" "${files[@]}"

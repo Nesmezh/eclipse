@@ -1,0 +1,222 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Root>
+  <CurrentUser ID="1">
+    <Sounds>
+      <Sound Value="1.0" Mute="0" />
+      <Music Value="1.0" Mute="0" />
+    </Sounds>
+  </CurrentUser>
+  <Warriors>
+    <Warrior ID="1" FirstName="NAME_SHADOW" Avatar="avatar_hero" Voice="Male" Money="999999999" Bonus="999999999" Strength="3" Stamina="3" Level="52" Experience="110" Power="5" PowerSyncTime="1378445901" Difficulty="50" LastLotteryEnterTime="0" LastLotteryPlayTime="0" LotteryDaysMax="6" LotteryDays="0" RateTime="0" Skeleton="Skeleton" Armor="Body" Helm="Head" Weapon="WEAPON_KNIVES" Ranged="NoRanged" Magic="NoMagic" ShowUpgrades="0" ArenaRating="0" ArenaRank="0" Tutorial="LEARN_PERK" Tactic="Player" CurrentZone="ZONE_1" PaymentActionsResendRequestCompleted="1" InstallID="2074053208" ServerUserID="" AskedForDumps="0" Language="rus" RaidTutorialStep="" RaidTutorialGemsTaken="" ForgeTutorialMaterialsGiven="" EclipseBattleExchangeMigrated="1" LatestSeenTime="1796668344" LastDumpTime="1796668128" FightIDS="ZONE_1|BOSS_LYNX|1" MapFocus="ZONE_1|Tournament">
+      <Items>
+        <Item Name="Body" Equipped="1" Count="1" UpgradeLevel="0" DeliveryTime="0" DeliveryUpgradeLevel="-1" AcquireType="Item" />
+        <Item Name="Head" Equipped="1" Count="1" UpgradeLevel="0" DeliveryTime="0" DeliveryUpgradeLevel="-1" AcquireType="Item" />
+        <Item Name="Fists" Equipped="0" Count="1" UpgradeLevel="0" DeliveryTime="0" DeliveryUpgradeLevel="-1" AcquireType="Item" />
+        <Item Name="NoRanged" Equipped="1" Count="1" UpgradeLevel="0" DeliveryTime="0" DeliveryUpgradeLevel="-1" AcquireType="Item" />
+        <Item Name="NoMagic" Equipped="1" Count="1" UpgradeLevel="0" DeliveryTime="0" DeliveryUpgradeLevel="-1" AcquireType="Item" />
+        <Item Name="Unlimited_Energy" Equipped="0" Count="1" UpgradeLevel="0" DeliveryTime="0" DeliveryUpgradeLevel="-1" AcquireType="Item" />
+        <Item Name="WEAPON_KNIVES" Equipped="1" Count="1" UpgradeLevel="100" DeliveryTime="-1" DeliveryUpgradeLevel="-1" AcquireType="Item" />
+      </Items>
+      <Battles>
+        <Battle Name="ZONE_1|BOSS_LYNX|" Locked="0" />
+        <Battle Name="ZONE_1|Tournament|" Locked="0" Hidden="0" ReplayCount="0" />
+      </Battles>
+      <Currencies ForgeMaterial1="0" ForgeMaterial2="0" ForgeMaterial3="0" AscensionTicket="0" />
+      <Resistances Resistance_2="0" />
+      <Counters>
+        <Counter Name="FirstHits" CurrentValue="1" />
+        <Counter Name="HeadHitRound" CurrentValue="2" />
+        <Counter Name="Unarmed" CurrentValue="1" />
+        <Counter Name="Disarm" CurrentValue="1" />
+        <Counter Name="BodyguardsWin" CurrentValue="1" />
+      </Counters>
+      <Achievements />
+      <RepostAchievements>
+        <RepostAchievement Name="achievement_name_firsthits_1" />
+        <RepostAchievement Name="achievement_name_headhitrounds_1" />
+        <RepostAchievement Name="achievement_name_unarmed_1" />
+        <RepostAchievement Name="achievement_name_disarm_1" />
+      </RepostAchievements>
+      <Timers />
+      <MapButtons />
+      <Payments />
+      <EclipseMods schema="1" core="2.0.0" contentHash="sha256:bc0a676a9b4c0d8e8d41717257f7f4721deed6ed2819bb8525d7d4956347ef1a">
+        <Mod id="chiaroscuro2" version="1.0.0" active="true" />
+        <Mod id="de128" version="0.85.0" active="true" stateSchema="1">
+          <State format="1" version="1">
+            <Value name="ascension" type="string" value="," />
+            <Value name="challenger_drops_pending" type="string" value="," />
+            <Value name="challengers_revealed" type="boolean" value="0" />
+            <Value name="sensei_complete_1" type="boolean" value="0" />
+            <Value name="sensei_complete_2" type="boolean" value="0" />
+            <Value name="sensei_complete_3" type="boolean" value="0" />
+            <Value name="sensei_complete_4" type="boolean" value="0" />
+            <Value name="sensei_complete_5" type="boolean" value="0" />
+            <Value name="sensei_complete_6" type="boolean" value="0" />
+            <Value name="sensei_defeat_pending" type="boolean" value="0" />
+            <Value name="sensei_defeat_rng" type="integer" value="12859" />
+            <Value name="sensei_dialogue_next_1" type="integer" value="1" />
+            <Value name="sensei_dialogue_next_2" type="integer" value="1" />
+            <Value name="sensei_dialogue_next_3" type="integer" value="1" />
+            <Value name="sensei_dialogue_next_4" type="integer" value="1" />
+            <Value name="sensei_dialogue_next_5" type="integer" value="1" />
+            <Value name="sensei_dialogue_next_6" type="integer" value="1" />
+            <Value name="sensei_dialogue_pending_1" type="boolean" value="0" />
+            <Value name="sensei_dialogue_pending_2" type="boolean" value="0" />
+            <Value name="sensei_dialogue_pending_3" type="boolean" value="0" />
+            <Value name="sensei_dialogue_pending_4" type="boolean" value="0" />
+            <Value name="sensei_dialogue_pending_5" type="boolean" value="0" />
+            <Value name="sensei_dialogue_pending_6" type="boolean" value="0" />
+            <Value name="sensei_entered_1_1" type="boolean" value="0" />
+            <Value name="sensei_entered_1_2" type="boolean" value="0" />
+            <Value name="sensei_entered_1_3" type="boolean" value="0" />
+            <Value name="sensei_entered_2_1" type="boolean" value="0" />
+            <Value name="sensei_entered_2_2" type="boolean" value="0" />
+            <Value name="sensei_entered_2_3" type="boolean" value="0" />
+            <Value name="sensei_entered_3_1" type="boolean" value="0" />
+            <Value name="sensei_entered_3_2" type="boolean" value="0" />
+            <Value name="sensei_entered_3_3" type="boolean" value="0" />
+            <Value name="sensei_entered_4_1" type="boolean" value="0" />
+            <Value name="sensei_entered_4_2" type="boolean" value="0" />
+            <Value name="sensei_entered_4_3" type="boolean" value="0" />
+            <Value name="sensei_entered_5_1" type="boolean" value="0" />
+            <Value name="sensei_entered_5_2" type="boolean" value="0" />
+            <Value name="sensei_entered_5_3" type="boolean" value="0" />
+            <Value name="sensei_entered_6_1" type="boolean" value="0" />
+            <Value name="sensei_entered_6_2" type="boolean" value="0" />
+            <Value name="sensei_opened_1" type="boolean" value="0" />
+            <Value name="sensei_opened_2" type="boolean" value="0" />
+            <Value name="sensei_opened_3" type="boolean" value="0" />
+            <Value name="sensei_opened_4" type="boolean" value="0" />
+            <Value name="sensei_opened_5" type="boolean" value="0" />
+            <Value name="sensei_opened_6" type="boolean" value="0" />
+            <Value name="sensei_pending_1" type="boolean" value="0" />
+            <Value name="sensei_pending_2" type="boolean" value="0" />
+            <Value name="sensei_pending_3" type="boolean" value="0" />
+            <Value name="sensei_pending_4" type="boolean" value="0" />
+            <Value name="sensei_pending_5" type="boolean" value="0" />
+            <Value name="sensei_pending_6" type="boolean" value="0" />
+            <Value name="sensei_shogun_greeted" type="boolean" value="0" />
+            <Value name="uw_entered" type="string" value="," />
+            <Value name="uw_intro" type="integer" value="0" />
+            <Value name="uw_loss_pending" type="string" value="," />
+            <Value name="uw_loss_shown" type="string" value="," />
+            <Value name="uw_meta" type="string" value="," />
+            <Value name="uw_seal_progress" type="string" value="," />
+            <Value name="uw_seal_rng" type="integer" value="40961" />
+            <Value name="uw_sequence_key" type="string" value="" />
+            <Value name="uw_sequence_next" type="integer" value="1" />
+            <Value name="uw_win_pending" type="string" value="," />
+            <Value name="uw_win_shown" type="string" value="," />
+          </State>
+        </Mod>
+        <DefeatRecords schema="1">
+          <Defeated id="core:warrior-templates/man_kungfu" />
+          <Defeated id="core:warrior-templates/man_kunai" />
+        </DefeatRecords>
+      </EclipseMods>
+      <EclipseSaveOptions Version="1" Seed="1321915369">
+        <Option Key="de128/difficulty" Value="easy" />
+      </EclipseSaveOptions>
+      <Fights>
+        <Fight ID="-1" IDS="ZONE_1|Duel|1" CompletedCount="0" LossCount="0" EclipseCompletedCount="0" EclipseLossCount="0" StoryCount="0" CompletedTime="0" TimeLeft="0" RandomizeTimeLeft="1796668128" Level="0" RandomGroupSeed="1981167360" RandomRuleSeed="879978624" />
+        <Fight ID="-1" IDS="ZONE_1|Duel_INTERMISSION|1" CompletedCount="0" LossCount="0" EclipseCompletedCount="0" EclipseLossCount="0" StoryCount="0" CompletedTime="0" TimeLeft="0" RandomizeTimeLeft="1796668128" Level="0" RandomGroupSeed="2295053" RandomRuleSeed="2138897152" />
+        <Fight ID="-1" IDS="ZONE_2|Duel|1" CompletedCount="0" LossCount="0" EclipseCompletedCount="0" EclipseLossCount="0" StoryCount="0" CompletedTime="0" TimeLeft="0" RandomizeTimeLeft="1796668128" Level="0" RandomGroupSeed="1028570176" RandomRuleSeed="965240640" />
+        <Fight ID="-1" IDS="ZONE_2|Duel_INTERMISSION|1" CompletedCount="0" LossCount="0" EclipseCompletedCount="0" EclipseLossCount="0" StoryCount="0" CompletedTime="0" TimeLeft="0" RandomizeTimeLeft="1796668128" Level="0" RandomGroupSeed="540803456" RandomRuleSeed="465818752" />
+        <Fight ID="-1" IDS="ZONE_3|Duel|1" CompletedCount="0" LossCount="0" EclipseCompletedCount="0" EclipseLossCount="0" StoryCount="0" CompletedTime="0" TimeLeft="0" RandomizeTimeLeft="1796668128" Level="0" RandomGroupSeed="1180629376" RandomRuleSeed="872830912" />
+        <Fight ID="-1" IDS="ZONE_3|Duel_INTERMISSION|1" CompletedCount="0" LossCount="0" EclipseCompletedCount="0" EclipseLossCount="0" StoryCount="0" CompletedTime="0" TimeLeft="0" RandomizeTimeLeft="1796668128" Level="0" RandomGroupSeed="990596800" RandomRuleSeed="455812160" />
+        <Fight ID="-1" IDS="ZONE_4|Duel|1" CompletedCount="0" LossCount="0" EclipseCompletedCount="0" EclipseLossCount="0" StoryCount="0" CompletedTime="0" TimeLeft="0" RandomizeTimeLeft="1796668128" Level="0" RandomGroupSeed="1332688512" RandomRuleSeed="780421184" />
+        <Fight ID="-1" IDS="ZONE_4|Duel_INTERMISSION|1" CompletedCount="0" LossCount="0" EclipseCompletedCount="0" EclipseLossCount="0" StoryCount="0" CompletedTime="0" TimeLeft="0" RandomizeTimeLeft="1796668128" Level="0" RandomGroupSeed="1738124416" RandomRuleSeed="528208640" />
+        <Fight ID="-1" IDS="ZONE_5|Duel|1" CompletedCount="0" LossCount="0" EclipseCompletedCount="0" EclipseLossCount="0" StoryCount="0" CompletedTime="0" TimeLeft="0" RandomizeTimeLeft="1796668128" Level="0" RandomGroupSeed="2080216064" RandomRuleSeed="852817664" />
+        <Fight ID="-1" IDS="ZONE_5|Duel_INTERMISSION|1" CompletedCount="0" LossCount="0" EclipseCompletedCount="0" EclipseLossCount="0" StoryCount="0" CompletedTime="0" TimeLeft="0" RandomizeTimeLeft="1796668128" Level="0" RandomGroupSeed="1529105152" RandomRuleSeed="930217472" />
+        <Fight ID="-1" IDS="ZONE_6|Duel|1" CompletedCount="0" LossCount="0" EclipseCompletedCount="0" EclipseLossCount="0" StoryCount="0" CompletedTime="0" TimeLeft="0" RandomizeTimeLeft="1796668128" Level="0" RandomGroupSeed="616915904" RandomRuleSeed="1502035840" />
+        <Fight ID="-1" IDS="ZONE_6|Duel_INTERMISSION|1" CompletedCount="0" LossCount="0" EclipseCompletedCount="0" EclipseLossCount="0" StoryCount="0" CompletedTime="0" TimeLeft="0" RandomizeTimeLeft="1796668128" Level="0" RandomGroupSeed="895663424" RandomRuleSeed="255982816" />
+        <Fight ID="-1" IDS="ZONE_7|Duel|1" CompletedCount="0" LossCount="0" EclipseCompletedCount="0" EclipseLossCount="0" StoryCount="0" CompletedTime="0" TimeLeft="0" RandomizeTimeLeft="1796668128" Level="0" RandomGroupSeed="876676736" RandomRuleSeed="1075010432" />
+        <Fight ID="-1" IDS="ZONE_7|C3_Duel|1" CompletedCount="0" LossCount="0" EclipseCompletedCount="0" EclipseLossCount="0" StoryCount="0" CompletedTime="0" TimeLeft="0" RandomizeTimeLeft="1796668128" Level="0" RandomGroupSeed="1579846784" RandomRuleSeed="905200896" />
+        <Fight ID="-1" IDS="Punchbag|Training|1" CompletedCount="0" LossCount="0" EclipseCompletedCount="0" EclipseLossCount="0" StoryCount="0" CompletedTime="0" TimeLeft="0" RandomizeTimeLeft="0" Level="0" />
+        <Fight ID="-1" IDS="Punchbag|Bosses|1" CompletedCount="1" LossCount="0" EclipseCompletedCount="0" EclipseLossCount="0" StoryCount="0" CompletedTime="0" TimeLeft="0" RandomizeTimeLeft="0" Level="1" />
+        <Fight ID="-1" IDS="ZONE_1|BOSS_LYNX|1" CompletedCount="1" LossCount="0" EclipseCompletedCount="0" EclipseLossCount="0" StoryCount="0" CompletedTime="0" TimeLeft="0" RandomizeTimeLeft="0" Level="1" />
+      </Fights>
+      <Quests>
+        <Quests>
+          <Quest Name="VariablesReset" FileName="quests.xml">
+          </Quest>
+          <Quest Name="ScriptsResumeOnStart" FileName="quests.xml">
+          </Quest>
+          <Quest Name="SetTime0" FileName="quests.xml">
+          </Quest>
+          <Quest Name="Eclipse.Story.Session" FileName="eclipse-story">
+          </Quest>
+          <Quest Name="StoryTutorialWelcome" FileName="quests.xml">
+          </Quest>
+          <Quest Name="SurvivalCounterReset" FileName="quests.xml">
+          </Quest>
+          <Quest Name="Eclipse.Story.FightEnd" FileName="eclipse-story">
+          </Quest>
+          <Quest Name="StoryTutorialShop" FileName="quests.xml">
+          </Quest>
+          <Quest Name="StoryTutorialOpenScene" FileName="quests.xml">
+          </Quest>
+          <Quest Name="ShopAfterBattleButtonPress" FileName="quests.xml">
+          </Quest>
+          <Quest Name="StoryTutorialBuyItem" FileName="quests.xml">
+          </Quest>
+          <Quest Name="FixShopOpen" FileName="quests.xml">
+          </Quest>
+          <Quest Name="StoryTutorialBossFight" FileName="quests.xml">
+          </Quest>
+          <Quest Name="FirstGuardBeaten" FileName="quests.xml">
+          </Quest>
+        </Quests>
+        <Variables>
+          <Variable Name="FreeReminderShown" Value="0" />
+          <Variable Name="UpgradeToLevelReminderShown" Value="0" />
+          <Variable Name="LowFpsWarningShown" Value="0" />
+          <Variable Name="ScriptsResumed" Value="1" />
+          <Variable Name="TimeSet" Value="1" />
+          <Variable Name="LastRatingOfferTime" Value="0" />
+          <Variable Name="NotificationTextMove" Value="tutorial_move" />
+          <Variable Name="NotificationTextPunchBag" Value="tutorial_punchbag" />
+          <Variable Name="SurvivalsInARowCount" Value="0" />
+          <Variable Name="SenseiDialogText" Value="" />
+          <Variable Name="NextScene" Value="" />
+          <Variable Name="DelayBeforeOpenScene" Value="" />
+          <Variable Name="globZoneToCheck" Value="ZONE_1" />
+          <Variable Name="CurrentZone" Value="ZONE_1" />
+          <Variable Name="Avatar_Notification" Value="character_may_1_small" />
+          <Variable Name="Avatar_Assistant_1" Value="character_may_1" />
+          <Variable Name="Avatar_Assistant_2" Value="character_may_2" />
+          <Variable Name="Avatar_Assistant_3" Value="character_may_3" />
+          <Variable Name="Avatar_Assistant_4" Value="character_may_4" />
+          <Variable Name="Avatar_Assistant_5" Value="character_may_5" />
+          <Variable Name="Avatar_Assistant_6" Value="character_sensei" />
+          <Variable Name="Title_Assistant" Value="characterMay" />
+          <Variable Name="Title_Assistant_2" Value="characterSensei" />
+          <Variable Name="promo_FirstPayment_Image" Value="Payment2.img_pile_coins" />
+          <Variable Name="promo_Multiplier" Value="1.3" />
+          <Variable Name="NoDiscountsControlGroupRoll" Value="1" />
+          <Variable Name="ChallengeUnlockCount" Value="0" />
+          <Variable Name="DuelUnlockCount" Value="0" />
+          <Variable Name="StrangerTriggerLevel" Value="5" />
+          <Variable Name="ShowPostTutorDialog" Value="1" />
+        </Variables>
+      </Quests>
+      <EclipseMastery Version="1">
+        <Weapon Id="Fists" Wins="1" />
+        <Weapon Id="WEAPON_KNIVES" Wins="1" />
+      </EclipseMastery>
+      <EclipsePurchases Version="1">
+        <Item Id="core:items/weapon/weapon_knives" Transactions="1" Units="1" />
+      </EclipsePurchases>
+      <Shop>
+        <Lock Name="ZONE_1_DONATE" />
+        <Lock Name="COMMON_RUBY_DONATE" />
+        <Lock Name="COMMON_RUBY_DONATE_CASKET" />
+      </Shop>
+    </Warrior>
+  </Warriors>
+  <Versions>
+    <Version Value="1.0.0" />
+    <DataVersion Value="2.41.9.0" />
+  </Versions>
+</Root>
